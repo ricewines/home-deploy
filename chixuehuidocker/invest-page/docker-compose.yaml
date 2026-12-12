@@ -10,6 +10,13 @@ services:
     networks:
       - shared
     restart: unless-stopped
+  chixuehuidocker-redis:
+    image: 'm.daocloud.io/docker.io/redis:8.10'
+    networks:
+      - shared
+    ports:
+      - "26379:6379"
+    restart: unless-stopped
   invest-accounting:
     command: 'java -jar app.jar --spring.profiles.active=chixuehuidocker'
     env_file:
@@ -22,10 +29,9 @@ services:
     restart: unless-stopped
     volumes:
       - '~/run/invest/invest-accounting/target/invest-accounting-${INVEST_VERSION}.jar:/app.jar'
-      - '~/IdeaProjects/ricewines/home-deploy/chixuehuidocker/invest-page:/config'
       - 'D:\Users\CXH\data\database:/database'
     working_dir: /
-  invest-macro:
+  invest-auth:
     command: 'java -jar app.jar --spring.profiles.active=chixuehuidocker'
     env_file:
       - 'D:\Users\CXH\data\secret\.env.secret.txt'
@@ -36,8 +42,21 @@ services:
       - "8082:8080"
     restart: unless-stopped
     volumes:
+      - '~/run/invest/invest-auth/target/invest-auth-${INVEST_VERSION}.jar:/app.jar'
+      - 'D:\Users\CXH\data\database:/database'
+    working_dir: /
+  invest-macro:
+    command: 'java -jar app.jar --spring.profiles.active=chixuehuidocker'
+    env_file:
+      - 'D:\Users\CXH\data\secret\.env.secret.txt'
+    image: 'm.daocloud.io/docker.io/bellsoft/liberica-runtime-container:jre-25-slim-musl'
+    networks:
+      - shared
+    ports:
+      - "8083:8080"
+    restart: unless-stopped
+    volumes:
       - '~/run/invest/invest-macro/target/invest-macro-${INVEST_VERSION}.jar:/app.jar'
-      - '~/IdeaProjects/ricewines/home-deploy/chixuehuidocker/invest-page:/config'
       - 'D:\Users\CXH\data\database:/database'
     working_dir: /
 networks:

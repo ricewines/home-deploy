@@ -18,9 +18,14 @@ cd ~\IdeaProjects\ricewines\home-deploy\chixuehuidocker\seen-page;
 ## 下载和构建后端
 
 ```shell
-cd ~/run ; Remove-Item -Recurse -Force seen-backend ; 
+New-Item -ItemType Directory -Path $HOME\run -Force | Out-Null ;
+cd ~/run ; if (Test-Path seen-backend) { Remove-Item -Recurse -Force seen-backend } ;
 git clone https://github.com/seenings/seen-backend.git ;
 cd ~/run/seen-backend;
+# 必须切到与 SEEN_VERSION 对应的 release tag（SEEN_VERSION=0.1.106 → v0.1.106）
+# 否则构建出的 jar 版本号与 docker-compose.yaml 里的 ${SEEN_VERSION} 对不上，容器挂载会失败
+;$tag = "v$env:SEEN_VERSION"; git checkout $tag ;
+if ($LASTEXITCODE -ne 0) { throw "tag $tag 不存在，请检查 SEEN_VERSION=$env:SEEN_VERSION" } ;
 ./mvnw.cmd clean install "-Dmaven.javadoc.skip=true" "-Dmaven.source.skip=true" ;
 ```
 
