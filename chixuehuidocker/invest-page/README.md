@@ -16,7 +16,9 @@ echo "INVEST_VERSION=$env:INVEST_VERSION";
 ```
 
 ```shell
-cd ~\IdeaProjects\ricewines\home-deploy\chixuehuidocker\invest-page
+cd ~/run ; Remove-Item -Recurse -Force invest ; git clone https://github.com/ricewines/invest.git ; 
+cd invest;
+./mvnw clean install "-Dmaven.javadoc.skip=true" "-Dmaven.source.skip=true";
 ```
 
 ## 下载和解压工程accounting-page和invest-admin-page
@@ -35,14 +37,6 @@ tar -C $HOME\run\invest-admin-page\ -xzvf ./invest-admin-page-$env:INVEST_VERSIO
 Remove-Item invest-admin-page-$env:INVEST_VERSION.tgz -Force;
 # 部署工程invest-admin-page
 cd $HOME\run\invest-admin-page\package ; npm install ; npm run build;
-```
-
-```shell
-cd ~/run ; Remove-Item -Recurse -Force invest ; git clone https://github.com/ricewines/invest.git ; cd invest
-```
-
-```shell
-./mvnw clean install "-Dmaven.javadoc.skip=true" "-Dmaven.source.skip=true";
 ```
 
 ## 拉取镜像
