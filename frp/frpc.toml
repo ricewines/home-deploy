@@ -18,11 +18,25 @@ localPort = 7400
 remotePort = 7400
 
 [[proxies]]
+name = "remote-sftp"
+type = "tcp"
+localIP = "192.168.0.110"
+localPort = 2222
+remotePort = 2222
+
+[[proxies]]
 name = "remote-desktop"
 type = "tcp"
 localIP = "192.168.0.110"
 localPort = 3389
 remotePort = 3389
+
+[[proxies]]
+name = "inventory-page"
+type = "tcp"
+localIP = "inventory-nginx"
+localPort = 80
+remotePort = 5080
 
 [[proxies]]
 name = "openlist"

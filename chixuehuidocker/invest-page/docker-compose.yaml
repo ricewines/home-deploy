@@ -11,7 +11,7 @@ services:
       - shared
     restart: unless-stopped
   chixuehuidocker-redis:
-    image: 'm.daocloud.io/docker.io/redis:8.10'
+    image: 'm.daocloud.io/docker.io/redis:8.12'
     networks:
       - shared
     ports:

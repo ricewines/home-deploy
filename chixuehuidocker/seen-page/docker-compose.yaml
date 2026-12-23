@@ -5,7 +5,7 @@ services:
       - 'D:\Users\CXH\data\secret\.env.secret.txt'
     environment:
       MYSQL_ROOT_PASSWORD: "${CHIXUEHUIDOCKER_MYSQL_PASSWORD}"
-    image: 'm.daocloud.io/docker.io/mysql:9.7'
+    image: 'm.daocloud.io/docker.io/mysql:26.7'
     networks:
       - shared
     ports:
@@ -28,14 +28,14 @@ services:
       - D:\Users\CXH\data\minio\licenses:/licenses
       - D:\Users\CXH\data\minio\certs:/root/.minio/certs
   chixuehuidocker-redis:
-    image: 'm.daocloud.io/docker.io/redis:8.10'
+    image: 'm.daocloud.io/docker.io/redis:8.12'
     networks:
       - shared
     ports:
       - "16379:6379"
     restart: unless-stopped
   chixuehuidocker-zookeeper:
-    image: 'm.daocloud.io/docker.io/zookeeper:3.9'
+    image: 'm.daocloud.io/docker.io/zookeeper:3.10'
     networks:
       - shared
     ports:
