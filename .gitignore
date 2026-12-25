@@ -1,0 +1,2 @@
+# 数据库备份（逻辑备份与冷备目录，体积大且含业务数据，不入库）
+chixuehuidocker/seen-page/backup/
