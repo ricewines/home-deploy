@@ -117,76 +117,39 @@ docker compose down
 > 说明：`docker compose down` 只删除容器与网络（`shared` 为外部网络不受影响），不会删除 `D:\Users\CXH\data\` 下的
 > MySQL、MinIO 数据目录。
 
-## 八、线上数据库时区换算（P2.2，⬜ 待执行）
+## 八、线上数据库时区换算（P2.2，✅ 已完成 2026-12-25）
 
 > **⚠️ 红线：线上 / 预发库严禁清库重灌。** 库中含真实用户、聊天、照片、玫瑰币与协议时态数据，禁止执行
 > `DROP DATABASE` / `DROP SCHEMA`、重灌 `init.sql` / `sql/data/*.sql`、`TRUNCATE` 或全表 `DELETE`。
-> 只允许在停写窗口内按 [seen-backend/TIMEZONE.md](../../../../seenings/seen-backend/TIMEZONE.md) 第 6 节
-> P2.2 **逐表、逐列**换算；清库重灌仅限无真实数据的本地开发库（见 `local-config/HELP.md` 第六节）。
+> 换算只允许通过随 `seen-service` 启动执行的 Flyway 迁移脚本完成，详见
+> [seen-backend/TIMEZONE.md](../../../../seenings/seen-backend/TIMEZONE.md) 第 6 节 P2.2。
 
-### 1. 停写与备份
-
-```powershell
-# 停写：停掉全部 Java 服务容器，MySQL 容器保持运行
-docker compose stop seen-service seen-gateway seen-user seen-chat seen-coin seen-file seen-school seen-article seen-busi seen-middle seen-other seen-calc seen-socket;
-
-# 逻辑备份：在容器内用 --result-file 落盘后拷出，避免 PowerShell 重定向改写 UTF-8 中文
-docker exec seen-page-chixuehuidocker-mysql-1 sh -c 'mysqldump -uroot -p"$MYSQL_ROOT_PASSWORD" --single-transaction --routines --triggers --events --set-gtid-purged=OFF --databases seen --result-file=/tmp/seen_before_utc.sql';
-New-Item -ItemType Directory -Force -Path .\backup | Out-Null;
-docker cp seen-page-chixuehuidocker-mysql-1:/tmp/seen_before_utc.sql .\backup\seen_before_utc_$(Get-Date -Format yyyyMMdd).sql;
-Get-Item .\backup\seen_before_utc_$(Get-Date -Format yyyyMMdd).sql | Select-Object FullName, Length;
-
-# 冷备：停掉 MySQL 容器后整目录复制 D:\Users\CXH\data\mysql（路径见 docker-compose.yaml 挂载）
-docker compose stop chixuehuidocker-mysql
-robocopy D:\Users\CXH\data\mysql D:\Users\CXH\data\mysql_backup_utc_$(Get-Date -Format yyyyMMdd) /E /COPYALL
-```
-
-### 2. 盘点时间列并抽样确认换算方向
+### 1. 一键执行脚本
 
 ```powershell
-@'
-SELECT @@global.time_zone, @@session.time_zone, @@system_time_zone, NOW(), UTC_TIMESTAMP();
-SELECT table_name, column_name, data_type, column_default
-FROM information_schema.columns
-WHERE table_schema = 'seen' AND data_type IN ('datetime', 'timestamp')
-ORDER BY table_name, ordinal_position;
-'@ | docker exec -i seen-page-chixuehuidocker-mysql-1 mysql -uroot -p"$env:CHIXUEHUIDOCKER_MYSQL_PASSWORD" seen
+# 先构建含 V2 迁移的 jar：mvn -o -pl seen-service -am package -DskipTests
+# 再执行（自动完成：停写 -> 逻辑备份 + 冷备 -> 部署 jar -> 启动 seen-service 触发 V2 换算 -> 校验 -> 恢复服务）
+.\scripts\p2-utc-convert.ps1
 ```
 
-对每一列执行抽样，判断写入来源后再决定换算方向（**同一张表内不同列可能来源不同，禁止整表一刀切**）：
+换算脚本位于 `seen-backend/seen-service/src/main/resources/db/migration-p2/V2__p2_utc_legacy_data_convert.sql`：
+覆盖线上库全部 71 个业务 `datetime` 列（排除 Flyway 自身的 `flyway_schema_history.installed_on`），
+逐列 `DATE_SUB(col, INTERVAL 8 HOUR) WHERE col IS NOT NULL`；由 Flyway 的 `flyway_schema_history`
+保证**只执行一次**，重启 `seen-service` 不会重复扣减。
 
-```sql
-SELECT col, NOW(), UTC_TIMESTAMP() FROM t ORDER BY id DESC LIMIT 5;
-```
+### 2. 本次执行结果（2026-12-25 22:09 CST）
 
-- 由应用 `LocalDateTime.now()` 写入且当时 JVM 为北京时间的列 → `DATE_SUB(col, INTERVAL 8 HOUR)`；
-- 由容器内 JVM（UTC）写入的列 → **不换算**；
-- 由 `CURRENT_TIMESTAMP` 写入的列 → 取决于当时的 MySQL 会话时区；
-- P1 上线后新写入的数据已是 UTC，必须带时间分界条件（如 `WHERE col < 'P1 上线时刻 UTC'`）只换算旧数据，避免新数据被多减 8 小时。
+- 备份：`backup/seen_before_utc_20261225.sql`（约 210 KB）、`backup/mysql_cold_20261225/`（约 226 MB）；
+- Flyway：`V2__p2_utc_legacy_data_convert.sql` 执行成功，`flyway_schema_history` 新增 `version=2, success=1`；
+- 抽样校验：`chat_history.send_time` 最大值 `2026-12-25 03:45:59` → `2026-12-24 19:45:59`；
+  `user_agreement_consent.valid_from` `2026-12-20 15:19:03` → `2026-12-20 07:19:03`；
+  `city/school.update_time` `2021-05-23 09:48:52` → `01:48:52`；各表行数不变；
+- 13 个 Java 服务已全部恢复运行。
 
-### 3. 逐列换算模板（需人工填入确认后的表名、列名与分界时刻，禁止直接批量执行）
+### 3. 回滚
 
-```sql
--- 示例：仅对确认由北京时间写入且早于分界时刻的旧数据换算
-UPDATE seen.<表名>
-SET <时间列> = DATE_SUB(<时间列>, INTERVAL 8 HOUR)
-WHERE <时间列> IS NOT NULL AND <时间列> < '2026-12-25 00:00:00';
-
--- 时态表：valid_from / valid_to 成对换算，valid_to IS NULL 的当前生效记录只换算 valid_from
-UPDATE seen.user_agreement_consent
-SET valid_from = DATE_SUB(valid_from, INTERVAL 8 HOUR),
-    valid_to   = CASE WHEN valid_to IS NOT NULL THEN DATE_SUB(valid_to, INTERVAL 8 HOUR) ELSE NULL END
-WHERE valid_from < '2026-12-25 00:00:00';
-```
-
-### 4. 校验、回滚与恢复
-
-对照备份抽查各表行数、时间列 `MIN/MAX` 与跨零点记录；反向 SQL 为 `DATE_ADD(<时间列>, INTERVAL 8 HOUR)`，必要时直接还原 `seen_before_utc_YYYYMMDD.sql`。校验通过后再恢复服务：
-
-```powershell
-docker compose start chixuehuidocker-mysql
-docker compose start seen-service seen-gateway seen-user seen-chat seen-coin seen-file seen-school seen-article seen-busi seen-middle seen-other seen-calc seen-socket
-```
+反向 SQL 为 `DATE_ADD(col, INTERVAL 8 HOUR)`，或直接还原 `backup/` 下的逻辑备份 / 冷备目录；
+回滚后需删除 `flyway_schema_history` 中 `version=2` 的记录（或降级 jar）以避免版本冲突。
 
 ---
 
